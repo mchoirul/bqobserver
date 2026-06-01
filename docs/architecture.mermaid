@@ -1,0 +1,40 @@
+%% bq-observatory — how it works (data flow). Renderable Mermaid.
+flowchart TD
+    CFG["config/ (settings · ingestion · panels · rules)<br/>declarative control plane"]
+
+    subgraph SRC["BigQuery INFORMATION_SCHEMA — per region"]
+        IS["JOBS · JOBS_TIMELINE · TABLE_STORAGE<br/>RESERVATIONS · ASSIGNMENTS · COMMITMENTS"]
+    end
+
+    subgraph INGEST["Ingestion (run per region)"]
+        EX["extract.sh — EXPORT per entity"]
+        GCS["(GCS) incoming/&lt;entity&gt;/region=.../<br/>&lt;entity&gt;__&lt;region&gt;__*.parquet"]
+        LD["load.sh — LOAD + MERGE"]
+        DIR["ingest.sh — direct MERGE (alt)"]
+        CM["deploy.sh — common snapshots"]
+    end
+
+    subgraph RAW["Consolidated raw — region-tagged BigQuery tables"]
+        T["jobs · slot_timeline · storage_daily<br/>reservation_state · assignment_state · commitment_daily"]
+    end
+
+    subgraph SERVE["Serving"]
+        V["views"]
+        Q["parameterized queries"]
+        R["rules → findings"]
+    end
+
+    APP["Streamlit — 7 pages<br/>filter: region / project / interval"]
+    AL["(action_log)"]
+
+    IS -->|GCS middleman std| EX --> GCS --> LD --> T
+    IS -.->|direct alt| DIR --> T
+    IS --> CM --> T
+    T --> V --> APP
+    T --> Q --> APP
+    T --> R --> APP
+    APP -->|"apply fix / cancel (confirm+dry-run)"| AL
+
+    CFG -.drives.-> INGEST
+    CFG -.drives.-> SERVE
+    CFG -.drives.-> APP

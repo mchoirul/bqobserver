@@ -1,0 +1,9 @@
+# Server settings for containerized / Cloud Run hosting. ($PORT and address are passed on
+# the CLI in the Dockerfile CMD so they can be set at runtime.)
+[server]
+headless = true
+enableCORS = false
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false

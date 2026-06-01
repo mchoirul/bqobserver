@@ -1,0 +1,73 @@
+# Multi-page dashboard. Page 1 (Highlight) is the one-page overview; pages 2-7
+# mirror Google's six system_tables reports for full parity. The shared filter bar
+# (interval/regions/projects) drives every page except Job Comparison, which uses
+# two job-ID inputs. Add panels/pages here; no app edits for the common cases.
+
+title: BigQuery observatory
+
+filters:
+  interval: { label: Interval, options: { "3h": 3, "6h": 6, "12h": 12, "1w": 168 }, default: "6h" }
+  region:   { label: Regions,  options_from: "SELECT DISTINCT region FROM {obs}.jobs ORDER BY region" }
+  project:  { label: Projects, options_from: "SELECT DISTINCT project_id FROM {obs}.jobs ORDER BY project_id" }
+
+pages:
+
+  - name: ★ Highlight
+    kpis:
+      - { label: "Spend today (est)", source: "view:v_daily_cost", value: est_usd_today, delta: pct_vs_yesterday, fmt: usd }
+      - { label: "Slots in use",      source: "view:v_slot_utilization", value: slots_used_now, fmt: int }
+      - { label: "On-demand MTD",     source: "view:v_daily_cost", value: on_demand_mtd_usd, fmt: usd }
+      - { label: "Open findings",     source: "table:findings", value: open_count, fmt: int }
+    panels:
+      - { type: bars, title: "Slot usage vs capacity (24h)", source: "view:v_slot_utilization_hourly", x: hour, y: slots_used }
+      - row:
+        - { type: query, title: "Top 10 slowest", query: "queries/top_slow_queries.sql" }
+        - { type: query, title: "Top 10 by compute", query: "queries/top_compute.sql" }
+      - row:
+        - { type: query, title: "Top 10 active users", query: "queries/top_active_users.sql" }
+        - { type: query, title: "Top 10 slot consumers", query: "queries/top_slot_consumers.sql" }
+      - row:
+        - { type: query, title: "Reservation utilization", query: "queries/reservation_utilization.sql" }
+        - { type: query, title: "Storage insights", query: "queries/storage_insights.sql" }
+      - { type: findings, title: "Findings & recommended actions", source: "table:findings", order_by: "est_monthly_usd desc" }
+      - { type: jobs, title: "Running queries", cancel: true }
+
+  - name: Daily Utilization
+    scorecards: "queries/daily_scorecards.sql"
+    dimension_control: true
+    panels:
+      - { type: timeseries, title: "Overall (slot-days)", query: "queries/daily_overall.sql", x: day, y: slot_days }
+      - { type: timeseries_dim, title: "By {dimension} (slot-days)", query: "queries/daily_by_dimension.sql", x: day, series: series, y: slot_days }
+      - { type: query, title: "Top usage days", query: "queries/daily_top.sql" }
+
+  - name: Hourly Utilization
+    dimension_control: true
+    panels:
+      - { type: timeseries, title: "Overall (slot-hours)", query: "queries/hourly_overall.sql", x: hour, y: slot_hours }
+      - { type: timeseries_dim, title: "By {dimension} (slot-hours)", query: "queries/hourly_by_dimension.sql", x: hour, series: series, y: slot_hours }
+      - { type: heatmap, title: "Heatmap: day-of-week x hour", query: "queries/hourly_heatmap.sql", x: hour, y: dow, value: slot_hours }
+
+  - name: Reservation Utilization
+    panels:
+      - { type: query, title: "Current assignments", query: "queries/current_assignments.sql" }
+      - { type: query, title: "Reservation utilization & type (7d/30d via interval)", query: "queries/reservation_utilization.sql" }
+      - { type: timeseries_dim, title: "Commitments timeline", query: "queries/commitments_timeline.sql", x: snapshot_date, series: edition, y: committed_slots }
+
+  - name: Job Execution
+    scorecards: "queries/job_execution_scorecards.sql"
+    panels:
+      - { type: query, title: "Job execution table", query: "queries/job_execution_table.sql" }
+
+  - name: Job Errors
+    scorecards: "queries/error_scorecards.sql"
+    panels:
+      - { type: query, title: "Errors by project", query: "queries/errors_by_project.sql" }
+      - { type: query, title: "Errors by reason", query: "queries/query_errors.sql" }
+      - { type: query, title: "Errors by project / type / statement / reason", query: "queries/errors_by_dimensions.sql" }
+
+  - name: Job Comparison
+    mode: compare
+    panels:
+      - { type: compare, title: "Side-by-side job stats", query: "queries/job_comparison_stats.sql" }
+      - { type: compare, title: "Stages as % of slot-time", query: "queries/job_analyzer.sql" }
+      - { type: compare, title: "Concurrent jobs in same project", query: "queries/job_concurrency.sql" }

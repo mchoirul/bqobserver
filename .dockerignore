@@ -1,0 +1,16 @@
+# Keep the image to app/ + config/ + sql/ + requirements.txt + .streamlit/.
+.venv
+.git
+.gitignore
+.github
+deploy
+docs
+*.md
+install.sh
+config/auth.yaml
+config/*.bak
+.env
+__pycache__
+**/__pycache__
+**/*.pyc
+**/*:Zone.Identifier

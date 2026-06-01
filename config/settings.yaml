@@ -1,0 +1,36 @@
+# Global config (dashboard + shared). Ingestion config lives in config/ingestion.yaml.
+# Tip: run ./install.sh to fill this in interactively (project, datasets, service account)
+# and check IAM permissions before deploying.
+admin_project: my-admin-project        # project that runs queries / holds obs_* + raw
+region: region-us                      # primary region for the app's live queries (running jobs, comparison)
+obs_dataset: obs                       # consolidated, region-tagged store the dashboard reads ("raw")
+stg_dataset: obs_stg                   # transient per-region landing (staging)
+service_account: ""                    # run-as identity (email). Empty = use your own ADC.
+                                       # When set, the app impersonates it (no key files) and
+                                       # scheduled queries run as it. See README "Permissions & IAM roles".
+schedule: "every 3 hours"              # default cadence (configurable)
+schedules:                             # optional per-feed overrides
+  storage: "every 24 hours"            # storage changes slowly; daily is plenty
+
+pricing:
+  on_demand_usd_per_tib: 6.25
+  slot_hour_usd: 0.04
+  active_storage_usd_per_gib_month: 0.02
+  long_term_storage_usd_per_gib_month: 0.01
+  # Physical-storage billing rates (GCP list price ~2x logical). Override per your contract.
+  active_physical_usd_per_gib_month: 0.04
+  long_term_physical_usd_per_gib_month: 0.02
+
+billing_model: auto                    # auto | on_demand | reservations
+
+# Security: which remediations the dashboard may EXECUTE in-app (as its service account).
+# Each maps to the IAM the SA then needs (see README "Permissions & IAM roles"):
+#   sql    -> bigquery.tables.update on monitored datasets (cold_table ALTER) + dataEditor on obs
+#   cancel -> bigquery.jobs.update (cancel others' jobs)
+# `cli` remediations are ALWAYS display-only — the backend refuses to execute them (no shell
+# path as the SA), so the slim container needs no gcloud SDK and the SA needs no reservation
+# admin. `allow_cli_actions` is retained for compatibility but no longer enables execution.
+# sql/cancel are overridable per deploy via BQO_ALLOW_*_ACTIONS env vars.
+allow_sql_actions: true
+allow_cancel_actions: true
+allow_cli_actions: false

@@ -1,0 +1,18 @@
+# Secrets / credentials — never commit.
+# (.gitignore has no inline comments: a trailing "# ..." would become part of the pattern.)
+config/auth.yaml
+.env
+config/*.bak
+
+# Local / generated
+.claude/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+**/*:Zone.Identifier
+
+# Uncomment to also keep deployment identifiers out of VCS if you publish this repo
+# (install.sh regenerates them locally):
+# config/settings.yaml
+# config/ingestion.yaml

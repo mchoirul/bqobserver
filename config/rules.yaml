@@ -1,0 +1,29 @@
+# Optimization rule registry. Each rule is a SELECT in sql/rules/<id>.sql that
+# produces the findings schema. Toggle and tune here; deploy.sh wraps each
+# enabled rule as INSERT INTO obs.findings.
+#
+# findings schema produced by every rule SELECT:
+#   rule_id, severity, target, summary, detail,
+#   observed, threshold, est_monthly_usd, remediation_sql, remediation_cli
+
+rules:
+  - id: no_partition_filter
+    enabled: true
+    severity: high
+    params:
+      min_jobs_per_day: 5
+      min_tib_scanned: 1.0
+
+  - id: idle_reservation
+    enabled: true
+    severity: high
+    params:
+      utilization_pct_threshold: 50    # baseline slots used < this % over window
+      window_days: 7
+
+  - id: cold_table
+    enabled: true
+    severity: low
+    params:
+      unused_days: 90
+      min_gib: 100

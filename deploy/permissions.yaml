@@ -1,0 +1,84 @@
+# Required IAM permissions, checked (report-only) by deploy/check_permissions.sh and
+# documented in README "Permissions & IAM roles". Each entry pairs the raw permission with
+# a predefined role that grants it, so the report can suggest a concrete fix.
+#
+# Three principals:
+#   user            — the human running install.sh / deploy scripts (creates resources)
+#   service_account — the SCHEDULER run-as identity for the data plane (ingestion + rules)
+#   dashboard       — the DASHBOARD run-as identity (read store + write action_log + chosen
+#                     actions); checked by impersonating it (set BQO_DASHBOARD_SA)
+#
+# Resource kinds tell the checker WHERE to test each group:
+#   project | service_account | reservations(project-level) | organization | gcs(bucket)
+# scope_* groups are only checked when ingestion.yaml sets that scope.
+
+user:
+  # On the admin project — provision datasets/tables/views + scheduled queries.
+  project:
+    resource: project
+    perms:
+      - { perm: bigquery.datasets.create,  role: roles/bigquery.admin }
+      - { perm: bigquery.tables.create,    role: roles/bigquery.admin }
+      - { perm: bigquery.jobs.create,      role: roles/bigquery.jobUser }
+      - { perm: bigquery.transfers.update, role: roles/bigquery.admin }
+  # On the service account — to impersonate it and let scheduled jobs run as it.
+  service_account:
+    resource: service_account
+    perms:
+      - { perm: iam.serviceAccounts.getAccessToken, role: roles/iam.serviceAccountTokenCreator }
+      - { perm: iam.serviceAccounts.actAs,          role: roles/iam.serviceAccountUser }
+
+service_account:
+  # Core data-plane perms on the admin project (checked by impersonating the SA).
+  project:
+    resource: project
+    perms:
+      - { perm: bigquery.jobs.create,    role: roles/bigquery.jobUser }
+      - { perm: bigquery.tables.getData, role: roles/bigquery.dataEditor }   # on obs_* datasets
+      - { perm: bigquery.tables.updateData, role: roles/bigquery.dataEditor }
+      - { perm: bigquery.jobs.update,    role: roles/bigquery.resourceAdmin } # cancel-job remediation
+  # Reservation snapshots + idle_reservation remediation (bq update --slots).
+  reservations:
+    resource: project
+    perms:
+      - { perm: bigquery.reservations.list,   role: roles/bigquery.resourceAdmin }
+      - { perm: bigquery.reservations.update, role: roles/bigquery.resourceAdmin }
+  # INFORMATION_SCHEMA read — organization scope (JOBS_BY_ORGANIZATION / TABLE_STORAGE_BY_ORG).
+  scope_organization:
+    resource: organization
+    perms:
+      - { perm: bigquery.jobs.listAll, role: roles/bigquery.resourceViewer }
+  # INFORMATION_SCHEMA read — project scope (checked per project in ingestion.yaml).
+  scope_project:
+    resource: project_list
+    perms:
+      - { perm: bigquery.jobs.listAll, role: roles/bigquery.resourceViewer }
+  # GCS middleman path only (when ingestion.yaml gcs.hub_bucket is set).
+  gcs:
+    resource: gcs
+    perms:
+      - { perm: storage.objects.create, role: roles/storage.objectAdmin }
+      - { perm: storage.objects.get,    role: roles/storage.objectAdmin }
+      - { perm: storage.objects.list,   role: roles/storage.objectAdmin }
+
+dashboard:
+  # The dashboard's OWN service account (separate from the scheduler SA). Reads the curated
+  # store + writes obs.action_log + (optionally) runs sql/cancel actions. `cli` is
+  # display-only, so NO reservation/storage perms are needed. Checked by impersonating it.
+  project:
+    resource: project
+    perms:
+      - { perm: bigquery.jobs.create,       role: roles/bigquery.jobUser }        # run read queries + sql remediations
+      - { perm: bigquery.tables.getData,    role: roles/bigquery.dataEditor }     # read obs (dataEditor for action_log write)
+      - { perm: bigquery.tables.updateData, role: roles/bigquery.dataEditor }     # write obs.action_log
+      - { perm: bigquery.jobs.listAll,      role: roles/bigquery.resourceViewer } # "Running queries" panel
+  # Optional — grant ONLY if allow_cancel_actions: cancel another user's job.
+  cancel:
+    resource: project
+    perms:
+      - { perm: bigquery.jobs.update, role: "custom bqoDashboardActor (bigquery.jobs.update)" }
+  # Optional — grant ONLY if allow_sql_actions: cold_table's ALTER on monitored datasets.
+  sql:
+    resource: project
+    perms:
+      - { perm: bigquery.tables.update, role: roles/bigquery.dataEditor }

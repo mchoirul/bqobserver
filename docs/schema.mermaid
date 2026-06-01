@@ -1,0 +1,103 @@
+%% bq-observatory database schema (BigQuery)
+%% Datasets: obs_stg (transient staging) and obs (persistent curated + findings).
+%% Relationships are LOGICAL join keys — BigQuery does not enforce foreign keys.
+%% Views (v_daily_cost, v_slot_utilization_hourly) are derived and not shown.
+erDiagram
+    STG_JOBS         ||--|| JOBS              : "MERGE on job_id+region"
+    JOBS             }o--o| RESERVATION_STATE : "reservation_id"
+    SLOT_TIMELINE    }o--o| RESERVATION_STATE : "reservation_id"
+    JOBS             ||--o{ FINDINGS          : "rules detect"
+    SLOT_TIMELINE    ||--o{ FINDINGS          : "idle rule"
+    STORAGE_DAILY    ||--o{ FINDINGS          : "storage rule"
+    FINDINGS         ||--o{ ACTION_LOG        : "remediation run"
+
+    STG_JOBS {
+        STRING    region                "WRITE_TRUNCATE each run"
+        STRING    job_id                "merge key"
+        TIMESTAMP end_time
+        STRING    _rest                 "+ all JOBS columns (identical schema)"
+    }
+
+    JOBS {
+        STRING    region                PK "partition by region (per ingest)"
+        STRING    job_id                PK "MERGE key"
+        STRING    project_id            "cluster"
+        STRING    user_email            "cluster"
+        STRING    reservation_id        FK "cluster, NULL = on-demand"
+        DATE      creation_date         "PARTITION BY, 396d expiry"
+        TIMESTAMP creation_time
+        TIMESTAMP start_time
+        TIMESTAMP end_time              "watermark column"
+        INT64     job_duration_seconds
+        STRING    job_type              "QUERY|LOAD|EXTRACT|COPY"
+        STRING    statement_type        "SELECT|INSERT|MERGE|DDL"
+        STRING    state                 "always DONE"
+        STRING    error_reason          "NULL unless failed"
+        INT64     total_bytes_processed
+        INT64     total_bytes_billed
+        INT64     total_slot_ms
+        FLOAT64   est_on_demand_usd
+        BOOL      cache_hit
+        BOOL      has_where
+        STRING    query
+    }
+
+    SLOT_TIMELINE {
+        TIMESTAMP period_hour           PK "partition feed"
+        STRING    reservation_id        PK,FK "COALESCE for on-demand"
+        DATE      usage_date            "PARTITION BY"
+        FLOAT64   avg_slots_used
+        INT64     jobs_active
+    }
+
+    STORAGE_DAILY {
+        DATE      snapshot_date         PK "PARTITION BY"
+        STRING    region                PK
+        STRING    table_schema          PK "dataset"
+        STRING    table_name            PK
+        STRING    project_id
+        INT64     total_logical_bytes
+        INT64     active_logical_bytes  "short-term"
+        INT64     long_term_logical_bytes
+        INT64     total_physical_bytes
+        INT64     active_physical_bytes
+        INT64     long_term_physical_bytes
+        INT64     time_travel_physical_bytes
+        INT64     fail_safe_physical_bytes
+        TIMESTAMP storage_last_modified_time
+    }
+
+    RESERVATION_STATE {
+        STRING    reservation_id        PK
+        INT64     baseline_slots
+        INT64     autoscale_max_slots
+        STRING    edition               "STANDARD|ENTERPRISE|ENTERPRISE_PLUS"
+        BOOL      ignore_idle_slots
+        TIMESTAMP updated_at
+    }
+
+    FINDINGS {
+        TIMESTAMP detected_at
+        STRING    rule_id               "FK to rules.yaml"
+        STRING    severity              "high|medium|low"
+        STRING    target
+        STRING    summary
+        STRING    detail
+        FLOAT64   observed
+        FLOAT64   threshold
+        FLOAT64   est_monthly_usd
+        STRING    remediation_sql
+        STRING    remediation_cli
+        STRING    status                "open|dismissed"
+    }
+
+    ACTION_LOG {
+        TIMESTAMP executed_at
+        STRING    actor
+        STRING    rule_id
+        STRING    target
+        STRING    action_type           "sql|cli|cancel"
+        STRING    command
+        BOOL      dry_run
+        STRING    result
+    }

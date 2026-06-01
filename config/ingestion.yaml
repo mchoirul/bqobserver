@@ -1,0 +1,30 @@
+# Ingestion layer config — separate from the dashboard. To collect a region, add it
+# here and run:  bash deploy/ingest.sh <region>
+#
+# Each region is collected independently into the same region-tagged store. For
+# regions that are DIFFERENT BigQuery locations, ingestion lands in a region-local
+# table and a consolidation copy brings it into the canonical store (see SPEC §1a);
+# same-location regions write directly. Per-region scope decides org vs project reads.
+
+regions:
+  region-us:
+    scope: organization                # organization | project
+    projects: []                       # required when scope = project
+  # region-eu:
+  #   scope: project
+  #   projects: [analytics-eu, etl-eu]
+
+# Watermark overlap (minutes) re-scanned behind the high-water mark for late arrivals.
+overlap_minutes: 30
+# creation_time scan bound (days); must exceed your longest-running job.
+scan_bound_days: 2
+
+# --- GCS landing path (opt-in; alternative to direct ingest.sh) ---------------
+# Extract per region to GCS parquet, then one loader consolidates into raw.
+# Use this for multi-region or to keep a replayable raw zone.
+gcs:
+  hub_bucket: my-bq-obs                # loader reads gs://<hub_bucket>/incoming/**
+  extract_lookback_hours: 4            # trailing window per extract (> schedule + overlap)
+# Per-region export bucket: regions.<r>.gcs_bucket (must be CO-LOCATED with that
+# region). Defaults to hub_bucket for same-location regions. For a different
+# location, set a region-local bucket and a Storage Transfer job into hub_bucket.

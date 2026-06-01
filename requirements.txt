@@ -1,0 +1,5 @@
+streamlit>=1.36
+google-cloud-bigquery>=3.25
+google-cloud-bigquery-reservation>=1.13
+pandas>=2.2
+pyyaml>=6.0
